@@ -15,6 +15,20 @@ The compiled executable will be located at `target/release/mlkem-generator`. You
 cp target/release/mlkem-generator .
 ```
 
+### Unknown Linux
+You can use `musl`: 
+
+Add the MUSL target (this only need to be done once per machine).
+```bash
+sudo apt install musl-tools
+rustup target add x86_64-unknown-linux-musl
+```
+
+And build your project with: 
+```bash
+cargo build --release --target x86_64-unknown-linux-musl
+```
+
 ---
 
 ## Commands & Usage
@@ -39,7 +53,10 @@ Generates a new ML-KEM-768 key pair.
 Run by the **client** during the handshake. It takes the server's public key (`ek`), generates a shared secret and ML-KEM ciphertext (capsule), and immediately encrypts the prompt with the shared secret.
 * **Command**:
   ```bash
-  ./mlkem-generator encapsulate-and-encrypt --ek "<base64_ek>" --plaintext "user prompt here"
+  echo -n "user prompt here" | ./mlkem-generator encapsulate-and-encrypt --ek "<base64_ek>" --plaintext -
+
+  ### Or from a file
+  ./mlkem-generator encapsulate-and-encrypt --ek "<base64_ek>" --plaintext - < input.txt 
   ```
 * **Output**:
   ```json
@@ -72,7 +89,7 @@ Run by the **server** upon receiving the client's handshake. It recovers the sha
 Used by the server to encrypt streamed response chunks (e.g. 100-word buffers) using the established shared secret.
 * **Command**:
   ```bash
-  ./mlkem-generator encrypt --key "<base64_shared_secret>" --plaintext "AI response chunk"
+  echo -n "AI response chunk" | ./mlkem-generator encrypt --key "<base64_shared_secret>" --plaintext -
   ```
 * **Output**:
   ```json

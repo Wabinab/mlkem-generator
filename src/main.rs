@@ -1,3 +1,4 @@
+use std::io::Read;
 use clap::{Parser, Subcommand};
 use serde::Serialize;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -5,8 +6,10 @@ use mlkem_generator::{
     generate_keypair, encapsulate, decapsulate, encrypt_data, decrypt_data
 };
 
+
+
 #[derive(Parser)]
-#[command(name = "mlkem-gen", version = "0.1.0", about = "ML-KEM + Symmetric encryption CLI")]
+#[command(name = "mlkem-gen", version = "0.1.1", about = "ML-KEM + Symmetric encryption CLI")]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
@@ -23,8 +26,8 @@ enum Commands {
         #[arg(long)]
         ek: String,
         
-        /// Plaintext message to encrypt
-        #[arg(long)]
+        /// Plaintext message to encrypt, 
+        #[arg(long, allow_hyphen_values = true)]
         plaintext: String,
     },
 
@@ -49,8 +52,8 @@ enum Commands {
         #[arg(long)]
         key: String,
 
-        /// Plaintext message to encrypt
-        #[arg(long)]
+        /// Plaintext message to encrypt 
+        #[arg(long, allow_hyphen_values = true)]
         plaintext: String,
     },
 
@@ -100,6 +103,19 @@ struct DecryptResponse {
     plaintext: String,
 }
 
+// Helper: read plaintext from a file or stdin
+fn read_plaintext(arg: &str) -> Result<Vec<u8>, Box<dyn std::error::Error + Send + Sync>> {
+    if arg == "-" {
+        let mut buf = Vec::new();
+        std::io::stdin().read_to_end(&mut buf)?;
+        Ok(buf)
+    } else {
+        // If not stdin, treat as raw bytes (UTF-8 string, but we keep as bytes)
+        // This allows future binary data if base64 is used, but for simplicity we take as bytes.
+        Ok(arg.as_bytes().to_vec())
+    }
+}
+
 fn handle_main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let cli = Cli::parse();
     
@@ -115,9 +131,10 @@ fn handle_main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         Commands::EncapsulateAndEncrypt { ek, plaintext } => {
             let ek_bytes = STANDARD.decode(&ek)
                 .map_err(|_| "Failed to decode 'ek' from Base64")?;
-                
+            let plain_bytes = read_plaintext(&plaintext)?;
+            
             let (ct_bytes, ss_bytes) = encapsulate(&ek_bytes)?;
-            let enc_bytes = encrypt_data(&ss_bytes, plaintext.as_bytes())?;
+            let enc_bytes = encrypt_data(&ss_bytes, &plain_bytes)?;
             
             let response = EncapsulateAndEncryptResponse {
                 ciphertext: STANDARD.encode(&ct_bytes),
@@ -153,8 +170,9 @@ fn handle_main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             let key_array: [u8; 32] = key_bytes
                 .try_into()
                 .map_err(|_| "Invalid key size (must be 32 bytes)")?;
+            let plain_bytes = read_plaintext(&plaintext)?;
                 
-            let enc_bytes = encrypt_data(&key_array, plaintext.as_bytes())?;
+            let enc_bytes = encrypt_data(&key_array, &plain_bytes)?;
             let response = EncryptResponse {
                 ciphertext: STANDARD.encode(&enc_bytes),
             };
